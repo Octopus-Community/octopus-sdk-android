@@ -6,6 +6,7 @@ import android.view.ContextThemeWrapper
 import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -77,10 +78,15 @@ fun OctopusLocaleWrapper(content: @Composable () -> Unit) {
  * The locale-forcing half of [OctopusLocaleWrapper], with the locale handed in rather than read
  * from the SDK so a test can compose it without a running SDK.
  *
- * A null [locale] composes [content] untouched. Otherwise [content] sees a [LocalConfiguration],
- * a [LocalLayoutDirection] and a [LocalContext] whose resources resolve in [locale] — the layout
- * direction because Compose resolves it once at its own root and never re-reads it from the
- * configuration, so without it an RTL override renders Arabic strings in a left-to-right layout.
+ * A null [locale] goes through the same [CompositionLocalProvider] with nothing to provide, so
+ * [content] inherits the enclosing values as they are, and a locale arriving or cleared later only
+ * recomposes [content]: its effects and remembered state survive. Composing it from a second call
+ * site instead rebuilt it, and the Octopus screen session restarted.
+ *
+ * Otherwise [content] sees a [LocalConfiguration], a [LocalLayoutDirection] and a [LocalContext]
+ * whose resources resolve in [locale] — the layout direction because Compose resolves it once at
+ * its own root and never re-reads it from the configuration, so without it an RTL override renders
+ * Arabic strings in a left-to-right layout.
  * That context stays a `ContextWrapper`
  * around the one it replaces, so the host Activity remains reachable through `baseContext`:
  * Compose's text-selection "process text" actions call `startActivity` on it, and telephoto as
@@ -92,27 +98,29 @@ internal fun OctopusLocaleWrapper(
     locale: Locale?,
     content: @Composable () -> Unit,
 ) {
-    if (locale == null) {
-        content()
-        return
-    }
-
+    val baseConfiguration = LocalConfiguration.current
     val baseContext = LocalContext.current
     val configuration =
-        Configuration(LocalConfiguration.current).apply {
-            setLocale(locale)
+        locale?.let {
+            Configuration(baseConfiguration).apply { setLocale(it) }
         }
     val localizedContext =
         remember(baseContext, configuration) {
-            baseContext.withOverrideConfiguration(configuration)
+            configuration?.let { baseContext.withOverrideConfiguration(it) }
+        }
+    val overrides: Array<ProvidedValue<*>> =
+        if (configuration == null || localizedContext == null) {
+            emptyArray()
+        } else {
+            arrayOf(
+                LocalConfiguration provides configuration,
+                LocalContext provides localizedContext,
+                LocalLayoutDirection provides configuration.composeLayoutDirection,
+            )
         }
 
-    CompositionLocalProvider(
-        LocalConfiguration provides configuration,
-        LocalContext provides localizedContext,
-        LocalLayoutDirection provides configuration.composeLayoutDirection,
-        content = content,
-    )
+    // One call site whatever the locale: content keeps its place in the composition.
+    CompositionLocalProvider(*overrides, content = content)
 }
 
 /**
