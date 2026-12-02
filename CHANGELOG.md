@@ -9,6 +9,15 @@ For upgrade instructions across breaking changes, see [MIGRATING.md](MIGRATING.m
 
 ## Unreleased
 
+## [1.16.1](https://github.com/Octopus-Community/octopus-sdk-android/releases/tag/v1.16.1) — 2026-12-02
+
+Patch over 1.16.0: one fix for hosts that override the default locale. No API change, no migration.
+
+### Fixed
+- With `OctopusSDK.overrideDefaultLocale(...)` set, opening the community no longer ends the
+  session right away and starts a second one, and the screen keeps its state. Changing the
+  locale while the community is displayed now only redraws the screen.
+
 ## [1.16.0](https://github.com/Octopus-Community/octopus-sdk-android/releases/tag/v1.16.0) — 2026-11-19
 
 Multi-photo posts, localized bridge buttons, clearer community access states and improved comment navigation. Host builds require API 36; see the [migration guide](MIGRATING.md#to-1160-from-115x) before upgrading.
